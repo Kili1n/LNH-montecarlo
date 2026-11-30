@@ -511,23 +511,54 @@ def _lire_csv_annexe(chemin_csv: Path, matchs_existants: list[dict], est_futur: 
     return ajouts
 
 
-def generer_csvs(dossier_pdfs: Path, dossier_csv: Path):
+MANIFESTE_PDFS = "parsed_pdfs.txt"     # noms des PDF déjà extraits (un par ligne), à côté des CSV de la saison
+
+
+def _lire_lignes_csv(chemin: Path) -> list[dict]:
+    with chemin.open(newline="", encoding="utf-8-sig") as f:
+        return list(csv.DictReader(f))
+
+
+def generer_csvs(dossier_pdfs: Path, dossier_csv: Path, incremental: bool = False):
+    """Extrait les feuilles de match PDF en match.csv / players_boxscore.csv.
+
+    incremental=True : seuls les PDF absents du manifeste `parsed_pdfs.txt` sont lus ; les lignes déjà présentes dans les CSV
+    (matchs joués et feuilles joueurs) sont conservées telles quelles, y compris les corrections manuelles. Les matchs à venir sont
+    toujours recalculés depuis calendrier_futur.csv. Sans manifeste (première fois) : extraction complète, puis manifeste écrit."""
     fichiers_pdf = sorted(dossier_pdfs.rglob("*.pdf")) if dossier_pdfs.exists() else []
 
     dossier_csv.mkdir(parents=True, exist_ok=True)
+    manifeste = dossier_csv / MANIFESTE_PDFS
+    match_csv_path = dossier_csv / "match.csv"
+    players_csv_path = dossier_csv / "players_boxscore.csv"
     all_matches = []
     all_players = []
     nb_scores_globaux_seuls = 0
+    deja = set()
+    if incremental and manifeste.is_file() and match_csv_path.is_file() and players_csv_path.is_file():
+        deja = {l.strip() for l in manifeste.read_text(encoding="utf-8").splitlines() if l.strip()}
+        # matchs déjà joués (avec ou sans PDF) et leurs feuilles joueurs : repris des CSV existants, sans relire les PDF
+        all_matches = [r for r in _lire_lignes_csv(match_csv_path) if str(r.get("home_ft_goals", "")).strip() != "" and str(r.get("away_ft_goals", "")).strip() != ""]
+        all_players = _lire_lignes_csv(players_csv_path)
+        a_lire = [f for f in fichiers_pdf if f.relative_to(dossier_pdfs).as_posix() not in deja]
+        print(f"[incrémental] {len(a_lire)} nouveau(x) PDF sur {len(fichiers_pdf)} ({len(all_matches)} matchs joués déjà en base).")
+    else:
+        a_lire = fichiers_pdf
+        if incremental:
+            print("[incrémental] pas de manifeste : extraction complète (une seule fois).")
+    echecs = 0
 
-    for pdf_path in tqdm(fichiers_pdf, desc=f"Extraction {dossier_csv.name}", unit="pdf"):
+    for pdf_path in tqdm(a_lire, desc=f"Extraction {dossier_csv.name}", unit="pdf"):
         try:
             m_row, p_rows, detaillee = parse_lnh_pdf(pdf_path)
             all_matches.append(m_row)
             all_players.extend(p_rows)
+            deja.add(pdf_path.relative_to(dossier_pdfs).as_posix())
             if not detaillee:
                 nb_scores_globaux_seuls += 1
                 print(f"[INFO] {pdf_path.name} : feuille sans stats joueurs (score global {m_row['home_ft_goals']}-{m_row['away_ft_goals']} conservé).")
         except Exception as e:
+            echecs += 1
             print(f"[ERREUR] {pdf_path.name} : {e}")
 
     # Fusion des matchs joués sans PDF disponible (forfaits / liens PDF LNH cassés)
@@ -551,9 +582,6 @@ def generer_csvs(dossier_pdfs: Path, dossier_csv: Path):
         )
     )
 
-    match_csv_path = dossier_csv / "match.csv"
-    players_csv_path = dossier_csv / "players_boxscore.csv"
-
     colonnes_match = list(BASE_MATCH_COLS)
     for m in tous_les_matchs:
         for k in m.keys():
@@ -566,10 +594,17 @@ def generer_csvs(dossier_pdfs: Path, dossier_csv: Path):
         writer.writerows(tous_les_matchs)
 
     if all_players:
+        colonnes_joueurs = list(all_players[0].keys())
+        for r in all_players:
+            for k in r.keys():
+                if k not in colonnes_joueurs:
+                    colonnes_joueurs.append(k)
         with players_csv_path.open("w", newline="", encoding="utf-8-sig") as f:
-            writer = csv.DictWriter(f, fieldnames=list(all_players[0].keys()))
+            writer = csv.DictWriter(f, fieldnames=colonnes_joueurs, extrasaction="ignore", restval="")
             writer.writeheader()
             writer.writerows(all_players)
+    # manifeste : seuls les PDF extraits sans erreur y figurent (un PDF en échec sera retenté au prochain passage)
+    manifeste.write_text(chr(10).join(sorted(deja)) + chr(10), encoding="utf-8")
 
     print(
         f"Extraction terminée ({len(all_matches)} matchs joués [dont {nb_scores_globaux_seuls} sans stats joueurs, "
@@ -584,6 +619,7 @@ def main():
     parser = argparse.ArgumentParser(description="Extrait les feuilles de match PDF LNH en CSV.")
     parser.add_argument("--saison", default=ANNEE, help="Saison cible (ex: 2025-2026 ou 2025/2026)")
     parser.add_argument("--toutes", action="store_true", help="Parser toutes les saisons présentes dans data/feuilles_de_match/")
+    parser.add_argument("--incremental", action="store_true", help="Ne lire que les PDF absents du manifeste parsed_pdfs.txt (voir generer_csvs)")
     args = parser.parse_args()
 
     if args.toutes:
@@ -596,10 +632,10 @@ def main():
             else []
         )
         for d in dossiers:
-            generer_csvs(d, DOSSIER_CSV_RACINE / d.name)
+            generer_csvs(d, DOSSIER_CSV_RACINE / d.name, incremental=args.incremental)
     else:
         saison_slug = args.saison.replace("/", "-")
-        generer_csvs(DOSSIER_PDFS_RACINE / saison_slug, DOSSIER_CSV_RACINE / saison_slug)
+        generer_csvs(DOSSIER_PDFS_RACINE / saison_slug, DOSSIER_CSV_RACINE / saison_slug, incremental=args.incremental)
 
 
 if __name__ == "__main__":

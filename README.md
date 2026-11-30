@@ -111,7 +111,7 @@ python tools/run_pipeline_lnh.py
 ### Mise à jour automatique (GitHub Actions)
 Le plan gratuit de Render ne permet pas de tâche planifiée : [.github/workflows/weekly-update.yml](.github/workflows/weekly-update.yml) s'en charge **chaque lundi à 05:30 UTC** (et à la demande depuis l'onglet *Actions* → *Run workflow*) :
 
-1. `tools/update_weekly.py` met à jour les CSV de la saison en cours : calendrier LNH → nouvelles feuilles de match PDF → `match.csv` / `players_boxscore.csv` → fiches des nouveaux joueurs (`players.csv`).
+1. `tools/update_weekly.py` met à jour les CSV de la saison en cours : calendrier LNH → nouvelles feuilles de match PDF → `match.csv` / `players_boxscore.csv` (extraction **incrémentale** : seuls les PDF absents de `parsed_pdfs.txt` sont lus) → fiches des nouveaux joueurs (`players.csv`).
 2. `python server.py --build-cache --force` reconstruit `cache/`. La simulation principale part de l'**avant-dernière journée jouée** (K-1), ce qui permet de comparer les prédictions aux résultats de la dernière journée ; la fiche journaliste reprend K-1 (retour sur la journée écoulée) et K (journée suivante).
 3. `tools/check_cache.py` contrôle le cache, puis le workflow commite sur `main` : Render redéploie.
 

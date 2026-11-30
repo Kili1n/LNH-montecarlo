@@ -116,7 +116,7 @@ def run_update(saison: str, skip_download: bool, skip_players: bool, dry_run: bo
         # ---- 2. parsing -> CSV --------------------------------------------------------------------------------------
         buf = io.StringIO()
         with contextlib.redirect_stdout(buf):
-            pp.generer_csvs(pdf_dir, csv_dir)
+            pp.generer_csvs(pdf_dir, csv_dir, incremental=True)     # seuls les PDF absents de parsed_pdfs.txt sont lus
         out = buf.getvalue()
         errs = [l for l in out.splitlines() if l.startswith("[ERREUR]")]
         if errs:
