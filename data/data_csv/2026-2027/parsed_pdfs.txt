@@ -94,3 +94,11 @@ j12_nimes_nantes.pdf
 j12_saran_caen.pdf
 j12_selestat_saint-raphael.pdf
 j12_tremblay_toulouse.pdf
+j13_aix_montpellier.pdf
+j13_caen_chambery.pdf
+j13_cesson-rennes_saran.pdf
+j13_chartres_nantes.pdf
+j13_limoges_tremblay.pdf
+j13_paris_selestat.pdf
+j13_saint-raphael_nimes.pdf
+j13_toulouse_dunkerque.pdf
