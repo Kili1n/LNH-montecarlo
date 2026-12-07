@@ -5,7 +5,11 @@ name: Mise à jour hebdomadaire (données + cache)
 # En cas d'échec : RIEN n'est commité (le site garde les données et le cache précédents) et une issue « maj-hebdo » est ouverte.
 on:
   schedule:
-    - cron: "30 5 * * 1"        # lundi 05:30 UTC (06:30 ou 07:30 à Paris), après les matchs du week-end
+    # GitHub retarde souvent les déclenchements planifiés de plusieurs heures (parfois ~12 h) : on les avance
+    # à la nuit de dimanche à lundi pour que les données soient là lundi matin, avec un 2e passage en filet de sécurité.
+    # Le 2e passage ne fait rien (aucun commit) si le 1er a déjà tout récupéré : la mise à jour est idempotente.
+    - cron: "17 20 * * 0"       # dimanche 20:17 UTC (21:17 ou 22:17 à Paris), après les matchs du dimanche
+    - cron: "43 2 * * 1"        # lundi 02:43 UTC (03:43 ou 04:43 à Paris) : rattrapage si le 1er passage a été sauté
   workflow_dispatch:             # lancement manuel depuis l'onglet Actions
     inputs:
       force_rebuild:
